@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>chiaritu – programmi e giochi</title>
+<meta name="description" content="Programmi per chi lavora e giochi per il telefono: LeanCondominio per gli amministratori di condominio, LeanSolo per negozi e magazzini, e i giochi Chop &amp; Run.">
+<link rel="canonical" href="https://chiaritu.it/">
+<meta property="og:title" content="chiaritu – programmi e giochi">
+<meta property="og:description" content="LeanCondominio, LeanSolo e i giochi Chop &amp; Run.">
+<meta property="og:url" content="https://chiaritu.it/">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#1f5a96">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<style>
+  :root {
+    --blu: #1f5a96; --blu-scuro: #164473; --blu-chiaro: #e3edf8;
+    --verde: #2f6b2a; --verde-scuro: #1f4d1b; --verde-chiaro: #e7f2e3;
+    --bg: #f4f8f6; --sup: #ffffff; --testo: #152030; --tenue: #46536a; --bordo: #d6e2dd;
+    --ombra: 0 1px 2px rgba(16, 40, 40, .06), 0 10px 28px rgba(16, 40, 40, .09);
+    --raggio: 18px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e1416; --sup: #152024; --testo: #e6eef0; --tenue: #b0c2c6; --bordo: #28393d;
+      --blu-chiaro: #17283a; --verde-chiaro: #18291a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; font-size: 1.06rem; line-height: 1.6; color: var(--testo); background: var(--bg); }
+  a { color: var(--blu); }
+  @media (prefers-color-scheme: dark) { a { color: #8cc6e8; } }
+  a:focus-visible, .pulsante:focus-visible { outline: 3px solid #f2b84b; outline-offset: 3px; }
+  .contenitore { max-width: 1080px; margin: 0 auto; padding: 0 22px; }
+  .salta { position: absolute; left: -999px; }
+  .salta:focus { left: 12px; top: 12px; background: #fff; color: #000; padding: .5rem .8rem; border-radius: 8px; z-index: 10; }
+
+  header.eroe { color: #fff; background: linear-gradient(125deg, var(--blu-scuro) 0%, var(--blu) 38%, #26727a 62%, var(--verde) 100%); padding: 1.4rem 0 4.2rem; position: relative; overflow: hidden; }
+  header.eroe::after { content: ""; position: absolute; inset: auto -10% -60% 40%; height: 120%; background: radial-gradient(closest-side, rgba(201, 226, 101, .22), transparent); pointer-events: none; }
+  .marchio { display: flex; align-items: center; gap: .6rem; font-weight: 700; font-size: 1.25rem; letter-spacing: .01em; }
+  .marchio svg { width: 38px; height: 38px; }
+  nav ul { list-style: none; display: flex; gap: 1.4rem; margin: 0; padding: 0; }
+  nav a { color: #fff; text-decoration: none; font-weight: 600; opacity: .92; }
+  nav a:hover { opacity: 1; text-decoration: underline; }
+  .barra { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; }
+  .eroe h1 { font-size: clamp(2rem, 4.6vw, 3.1rem); line-height: 1.15; margin: 3rem 0 1rem; max-width: 16ch; }
+  .eroe p { font-size: 1.18rem; max-width: 58ch; margin: 0; color: #e8f2f2; }
+
+  section { padding: 3.6rem 0 1rem; }
+  .intestazione { display: flex; align-items: baseline; gap: .8rem; flex-wrap: wrap; margin-bottom: 1.4rem; }
+  .intestazione h2 { font-size: 1.85rem; margin: 0; }
+  .intestazione p { margin: 0; color: var(--tenue); }
+  .griglia { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.4rem; list-style: none; margin: 0; padding: 0; }
+
+  .scheda { background: var(--sup); border: 1px solid var(--bordo); border-radius: var(--raggio); box-shadow: var(--ombra); overflow: hidden; display: flex; flex-direction: column; }
+  .scheda .corpo { padding: 1.4rem 1.5rem 1.5rem; display: flex; flex-direction: column; gap: .7rem; flex: 1; }
+  .scheda .testa { display: flex; align-items: center; gap: .9rem; }
+  .scheda .testa img { width: 60px; height: 60px; border-radius: 14px; flex: none; }
+  .scheda h3 { margin: 0; font-size: 1.3rem; line-height: 1.25; }
+  .scheda .sotto { color: var(--tenue); font-size: .95rem; }
+  .scheda p { margin: 0; }
+  .scheda ul { margin: 0; padding-left: 1.2rem; color: var(--tenue); }
+  .scheda .azioni { margin-top: auto; padding-top: .4rem; display: flex; gap: .7rem; flex-wrap: wrap; align-items: center; }
+  .app-blu { border-top: 6px solid var(--blu); }
+  .app-verde { border-top: 6px solid var(--verde); }
+  .copertina { display: block; width: 100%; height: auto; aspect-ratio: 1024 / 500; object-fit: cover; background: linear-gradient(125deg, var(--blu), var(--verde)); }
+
+  .pulsante { display: inline-block; padding: .62rem 1.15rem; border-radius: 999px; font-weight: 700; text-decoration: none; color: #fff; background: var(--blu); }
+  .pulsante:hover { background: var(--blu-scuro); }
+  .pulsante.verde { background: var(--verde); }
+  .pulsante.verde:hover { background: var(--verde-scuro); }
+  .etichetta { display: inline-block; font-size: .8rem; font-weight: 700; padding: .15rem .6rem; border-radius: 999px; background: var(--blu-chiaro); color: var(--testo); }
+  .etichetta.verde { background: var(--verde-chiaro); }
+
+  .tessera { display: grid; place-items: center; aspect-ratio: 1024 / 500; background: linear-gradient(125deg, #23304a, var(--blu) 45%, var(--verde)); color: #fff; font-weight: 800; font-size: 1.6rem; letter-spacing: .02em; text-align: center; padding: 1rem; }
+  .tessera-icona { width: 60px; height: 60px; border-radius: 14px; flex: none; display: grid; place-items: center; background: linear-gradient(135deg, var(--blu), var(--verde)); color: #fff; font-weight: 800; font-size: 1.3rem; }
+
+  .chi { margin-top: 3.4rem; background: linear-gradient(125deg, var(--blu-chiaro), var(--verde-chiaro)); border-radius: var(--raggio); padding: 1.8rem; }
+  .chi h2 { margin-top: 0; }
+  footer { margin: 3rem 0 0; padding: 2rem 0 2.4rem; border-top: 1px solid var(--bordo); color: var(--tenue); font-size: .95rem; }
+  footer ul { list-style: none; padding: 0; margin: .6rem 0 0; display: flex; flex-wrap: wrap; gap: .4rem 1.4rem; }
+  @media (max-width: 640px) { nav ul { gap: 1rem; } .eroe h1 { margin-top: 2rem; } }
+</style>
+</head>
+<body>
+<a class="salta" href="#contenuto">Vai al contenuto</a>
+<header class="eroe">
+  <div class="contenitore">
+    <div class="barra">
+      <span class="marchio"><img src="favicon.svg" alt="" width="38" height="38"> chiaritu</span>
+      <nav aria-label="Menu"><ul>
+        <li><a href="#programmi">Programmi</a></li>
+        <li><a href="#giochi">Giochi</a></li>
+        <li><a href="#contatti">Contatti</a></li>
+      </ul></nav>
+    </div>
+    <h1>Programmi per lavorare, giochi per staccare</h1>
+    <p>Due gestionali che tolgono il lavoro di ricopiare i dati, per chi amministra condomini e per chi ha un negozio con il magazzino, e una serie di giochi per il telefono con il boscaiolo di Chop &amp; Run.</p>
+  </div>
+</header>
+
+<main id="contenuto">
+  <section id="programmi" aria-labelledby="t-programmi">
+    <div class="contenitore">
+      <div class="intestazione">
+        <h2 id="t-programmi">Programmi</h2>
+        <p>I dati restano sul tuo computer. Prova gratuita di 30 giorni.</p>
+      </div>
+      <ul class="griglia">
+        <li class="scheda app-blu">
+          <div class="corpo">
+            <div class="testa">
+              <img src="immagini/leancondominio.svg" alt="" width="60" height="60">
+              <div><h3>LeanCondominio</h3><span class="sotto">Per gli amministratori di condominio · Windows</span></div>
+            </div>
+            <p>Millesimi, preventivo, rate, versamenti, spese e consuntivo. Le fatture elettroniche e le letture dei contatori entrano da sole, il riscaldamento si divide secondo la UNI 10200 e i dati si importano dal programma che usi oggi.</p>
+            <p><span class="etichetta">Versione in bozza</span></p>
+            <div class="azioni"><a class="pulsante" href="https://condominio.chiaritu.it/">Scopri LeanCondominio</a></div>
+          </div>
+        </li>
+        <li class="scheda app-verde">
+          <div class="corpo">
+            <div class="testa">
+              <img src="immagini/leansolo.svg" alt="" width="60" height="60">
+              <div><h3>LeanSolo</h3><span class="sotto">Per negozi e attività con magazzino · Windows e Mac</span></div>
+            </div>
+            <p>Legge le fatture elettroniche dei fornitori e carica da sola i nuovi arrivi in magazzino, con prima nota, stampe e cassa.</p>
+            <p><span class="etichetta verde">Anche sul Microsoft Store</span></p>
+            <div class="azioni"><a class="pulsante verde" href="https://pazzoblu.github.io/leansolo/">Scopri LeanSolo</a></div>
+          </div>
+        </li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="giochi" aria-labelledby="t-giochi">
+    <div class="contenitore">
+      <div class="intestazione">
+        <h2 id="t-giochi">Giochi</h2>
+        <p>Il boscaiolo di Chop &amp; Run, in tre avventure per il telefono.</p>
+      </div>
+      <ul class="griglia">
+        <li class="scheda">
+          <img class="copertina" src="immagini/zombie-road-copertina.png" alt="Chop &amp; Run: Zombie Road, il boscaiolo sulla strada invasa dagli zombie" width="1024" height="500" loading="lazy">
+          <div class="corpo">
+            <div class="testa">
+              <img src="immagini/zombie-road.png" alt="" width="60" height="60">
+              <div><h3>Chop &amp; Run: Zombie Road</h3><span class="sotto">Sparatutto arcade · Android</span></div>
+            </div>
+            <p>Un boscaiolo contro le orde di zombie su una strada infinita: spara, taglia e sopravvivi per raggiungere la famiglia al nord.</p>
+            <div class="azioni"><a class="pulsante verde" href="https://play.google.com/store/apps/details?id=com.tucceri.giovanni.luca.choprun">Scarica da Google Play</a></div>
+          </div>
+        </li>
+        <li class="scheda">
+          <img class="copertina" src="immagini/rally-copertina.png" alt="Chop &amp; Run: Rally, l'auto da rally su una prova speciale" width="1024" height="500" loading="lazy">
+          <div class="corpo">
+            <div class="testa">
+              <img src="immagini/rally.png" alt="" width="60" height="60">
+              <div><h3>Chop &amp; Run: Rally</h3><span class="sotto">Corsa contro il tempo · Android</span></div>
+            </div>
+            <p>Il boscaiolo si mette al volante: prove speciali contro il cronometro, con il navigatore che detta le note e le strade vere da costruire.</p>
+            <p><span class="etichetta">In arrivo</span></p>
+          </div>
+        </li>
+        <li class="scheda">
+          <div class="tessera" aria-hidden="true">Zombie Town</div>
+          <div class="corpo">
+            <div class="testa">
+              <span class="tessera-icona" aria-hidden="true">ZT</span>
+              <div><h3>Chop &amp; Run: Zombie Town</h3><span class="sotto">Platform d'azione · Android</span></div>
+            </div>
+            <p>Un'avventura a scorrimento laterale nella città invasa, salto dopo salto, con lo stile disegnato di Chop &amp; Run.</p>
+            <p><span class="etichetta">In sviluppo</span></p>
+          </div>
+        </li>
+      </ul>
+
+      <div class="chi" id="contatti">
+        <h2>Contatti</h2>
+        <p>Programmi e giochi sono di Giovanni Luca Tucceri. Per domande, segnalazioni e assistenza scrivi a <a href="mailto:gltucceri@gmail.com">gltucceri@gmail.com</a>.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="contenitore">
+    <span>© 2026 Giovanni Luca Tucceri. Tutti i diritti riservati.</span>
+    <ul>
+      <li><a href="https://condominio.chiaritu.it/privacy.html">Privacy di LeanCondominio</a></li>
+      <li><a href="https://pazzoblu.github.io/leansolo/privacy.html">Privacy di LeanSolo</a></li>
+      <li><a href="https://pazzoblu.github.io/choprun-privacy/">Privacy di Chop &amp; Run</a></li>
+    </ul>
+  </div>
+</footer>
+</body>
+</html>

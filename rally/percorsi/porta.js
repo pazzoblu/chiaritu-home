@@ -1,0 +1,23 @@
+// Ingresso: mappa e strumenti si caricano solo dopo che il server ha riconosciuto un indirizzo autorizzato.
+(function(){
+const $=id=>document.getElementById(id),S=window.Server;
+const PEZZI=[['https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js','sha384-SYKAG6cglRMN0RVvhNeBY0r3FYKNOJtznwA0v7B5Vp9tr31xAHsZC0DqkQ/pZDmj'],['dati.js'],['strade.js'],['app.js']];
+const carica=([src,integrity])=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;if(integrity){s.integrity=integrity;s.crossOrigin='anonymous'}s.onload=ok;s.onerror=()=>no(new Error('Non riesco a caricare la pagina: controlla la connessione.'));document.body.append(s)});
+const dice=(t,c='')=>{$('estato').textContent=t;$('estato').className='stato '+c};
+let caricata=false;
+async function apri(){$('porta').hidden=true;document.body.classList.remove('chiuso');$('esci').hidden=S.PROVA&&!S.CHIEDI;if(!caricata){for(const p of PEZZI)await carica(p);caricata=true}}
+function chiudi(t='',c=''){$('porta').hidden=false;document.body.classList.add('chiuso');dice(t,c);$('email').focus()}
+$('entra').onsubmit=async e=>{
+  e.preventDefault();$('ebtn').disabled=true;dice('Controllo…');
+  try{await S.entra($('email').value.trim(),$('pass').value);$('pass').value='';await apri()}
+  catch(x){chiudi(x.message,'no')}
+  $('ebtn').disabled=false;
+};
+$('esci').onclick=async()=>{await S.esci();location.reload()};
+S.scaduta=()=>{chiudi('Accesso scaduto: entra di nuovo.','no')};
+(async()=>{
+  if(S.PROVA&&!S.CHIEDI)return apri();
+  if(!S.dentro)return chiudi();
+  try{await S.verifica();await apri()}catch(x){chiudi(x.message,'no')}
+})().catch(x=>chiudi(x.message,'no'));
+})();

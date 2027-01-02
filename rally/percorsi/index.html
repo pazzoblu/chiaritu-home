@@ -18,7 +18,6 @@
     <label>Password<input id="pass" type="password" autocomplete="current-password" required></label>
     <p id="estato" class="stato" role="status"></p>
     <button class="forte largo" id="ebtn">Entra</button>
-    <p class="nota">Hai un link personale? Aprilo di nuovo: entri senza password.</p>
   </form>
 </div>
 <header>
@@ -26,7 +25,6 @@
   <nav role="tablist">
     <button role="tab" id="t-percorso" aria-controls="p-percorso" aria-selected="true">Percorsi</button>
     <button role="tab" id="t-torneo" aria-controls="p-torneo" aria-selected="false">Tornei</button>
-    <button role="tab" id="t-persone" aria-controls="p-persone" aria-selected="false" hidden>Persone</button>
   </nav>
   <span id="pilota" class="chip" title="Percorsi e tornei sono firmati col tuo utente nel gioco"></span>
   <button id="esci" hidden>Esci</button>
@@ -77,27 +75,6 @@
       </form>
       <h2>I tuoi tornei</h2>
       <ul id="tornei" class="lista"></ul>
-    </div>
-    <div id="p-persone" role="tabpanel" aria-labelledby="t-persone" hidden>
-      <h2 id="pe-titolo">Aggiungi una persona</h2>
-      <form id="persona">
-        <label>Nome<input id="pe-nome" maxlength="60" placeholder="Lo vedi solo tu" autocomplete="off" required></label>
-        <label>Nome pilota<input id="pe-pilota" maxlength="16" placeholder="Firma dei suoi percorsi e tornei" required></label>
-        <fieldset><legend>Può creare</legend>
-          <label class="spunta"><input type="checkbox" id="pe-percorsi" checked>Percorsi</label>
-          <label class="spunta"><input type="checkbox" id="pe-tornei" checked>Tornei</label>
-        </fieldset>
-        <p id="pe-stato" class="stato" role="status"></p>
-        <div class="riga"><button class="forte" id="pe-ok">Aggiungi</button><button type="button" id="pe-annulla" hidden>Annulla</button></div>
-      </form>
-      <div id="pe-link" class="riquadro" hidden>
-        <b id="pl-chi"></b>
-        <p>Manda questo messaggio alla persona. Il link vale come una password: lo vedi solo adesso.</p>
-        <textarea id="pl-testo" readonly rows="6"></textarea>
-        <div class="riga"><button type="button" class="forte" id="pl-copia">Copia il messaggio</button><button type="button" id="pl-chiudi">Chiudi</button></div>
-      </div>
-      <h2>Chi può entrare</h2>
-      <ul id="persone" class="lista"></ul>
     </div>
   </section>
   <div id="mappa" aria-label="Mappa"><div id="carico" role="status" hidden>Carico le strade…</div><div id="volo" hidden><button id="v-play">Pausa</button><input type="range" id="v-pos" min="0" max="1000" value="0" aria-label="Punto del percorso"><span id="v-km"></span><button id="v-fine">Chiudi</button></div></div>

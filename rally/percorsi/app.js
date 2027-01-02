@@ -23,8 +23,8 @@ map.on('load',()=>{
   const largo=(a,b)=>['interpolate',['linear'],['zoom'],14,a,18,b];
   L('rete-b','rete',{'line-color':'#1d2732','line-width':largo(4,11)},{minzoom:VICINO});
   L('rete','rete',{'line-color':['case',['get','g'],'#d9a25f','#ffffff'],'line-width':largo(2.2,7)},{minzoom:VICINO});
-  L('gara-b','gara',{'line-color':'#241700','line-width':11});
-  L('gara','gara',{'line-color':'#ffbe32','line-width':7});
+  L('gara-b','gara',{'line-color':'#241700','line-width':['interpolate',['linear'],['zoom'],15.5,11,18,24]});
+  L('gara','gara',{'line-color':'#ffbe32','line-width':['interpolate',['linear'],['zoom'],15.5,7,18,17]});
   L('rami-b','rami',{'line-color':'#12300a','line-width':11});
   L('rami','rami',{'line-color':'#8bf04a','line-width':7});
   L('rami-tocco','rami',{'line-color':'#000','line-opacity':0,'line-width':30});
@@ -139,10 +139,11 @@ function rilievo(){
   const sotto=map.getStyle().layers.find(l=>/^(road|tunnel|bridge|building)/.test(l.id))?.id;
   map.addLayer({id:'ombre',type:'hillshade',source:'quote',layout:{visibility:'none'},paint:{'hillshade-exaggeration':.45,'hillshade-shadow-color':'#3b3a33'}},sotto);
 }
+let zVolo=17.3;                                         // quanto sta vicina la camera: rotella, + e - la cambiano anche in volo
 $('anteprima').onclick=async()=>{
   if(!gara||volo)return;
   const pr=R.campiona(gara.route,10);if(pr.length<20)return;
-  const v=volo={p:lisci(pr,3),t:lisci(pr,9),m:0,va:!matchMedia('(prefers-reduced-motion:reduce)').matches,dir:0,
+  const v=volo={zoom:zVolo,p:lisci(pr,3),t:lisci(pr,9),m:0,va:!matchMedia('(prefers-reduced-motion:reduce)').matches,dir:0,
     prima:{center:map.getCenter(),zoom:map.getZoom(),bearing:map.getBearing(),pitch:map.getPitch()}};
   v.tot=(v.p.length-1)*10;v.passo=v.tot/Math.min(90,Math.max(25,v.tot/45));v.dir=verso(v.t[0],v.t[9]);
   document.body.classList.add('volo');if(innerWidth<=820)scrollTo(0,0);
@@ -167,14 +168,17 @@ function inquadra(d=0){
   // si guarda verso la strada che arriva; la camera gira piano, così i tornanti non fanno girare la testa
   const q=verso(v.t[Math.max(0,Math.min(i,n-9)-2)],v.t[Math.min(n,Math.min(i,n-9)+9)]),g=((q-v.dir+540)%360)-180;
   v.dir+=d?g*Math.min(1,d*1.6):g;
-  map.jumpTo({center:[a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k],bearing:v.dir,pitch:60,zoom:16.1});
+  map.jumpTo({center:[a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k],bearing:v.dir,pitch:60,zoom:v.zoom});
   $('v-pos').value=v.m/v.tot*1000;$('v-km').textContent=(v.m/1000).toFixed(1).replace('.',',')+' / '+km(v.tot);
 }
 const tasto=()=>$('v-play').textContent=volo.va?'Pausa':volo.m>=volo.tot?'Rivedi':'Riprendi';
 $('v-play').onclick=()=>{if(volo.m>=volo.tot){volo.m=0;volo.va=true;inquadra()}else volo.va=!volo.va;tasto()};
 $('v-pos').oninput=()=>{volo.m=$('v-pos').value/1000*volo.tot;volo.va=false;tasto();inquadra()};
 // chi muove la mappa si ferma a guardare
-for(const k of['dragstart','rotatestart','pitchstart','wheel'])map.on(k,e=>{if(volo?.va&&(k==='wheel'||e.originalEvent)){volo.va=false;tasto()}});
+for(const k of['dragstart','rotatestart','pitchstart'])map.on(k,e=>{if(volo?.va&&e.originalEvent){volo.va=false;tasto()}});
+const vicina=d=>{volo.zoom=zVolo=Math.max(14.5,Math.min(18.8,volo.zoom+d));if(!volo.va)inquadra()};
+map.on('wheel',e=>{if(volo){e.preventDefault();vicina(-Math.sign(e.originalEvent.deltaY)*.25)}});
+for(const[c,d]of[['in',.5],['out',-.5]])document.querySelector('.maplibregl-ctrl-zoom-'+c).addEventListener('click',e=>{if(volo){e.stopImmediatePropagation();vicina(d)}},true);
 function atterra(){
   if(!volo)return;const p=volo.prima,via_=volo.via;volo=null;document.body.classList.remove('volo');
   $('volo').hidden=$('carico').hidden=true;map.setTerrain(null);map.setSky?.(undefined);map.setLayoutProperty('ombre','visibility','none');

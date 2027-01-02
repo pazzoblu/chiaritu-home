@@ -48,7 +48,7 @@
         </dl>
         <canvas id="profilo" height="92" aria-label="Profilo altimetrico"></canvas>
         <label>Nome del percorso<input id="nome" maxlength="40"></label>
-        <div class="riga"><button id="subito" class="forte">Salva e pubblica</button><button id="salva">Solo salva</button><button id="inverti">Inverti</button><button id="pulisci">Ricomincia</button></div>
+        <div class="riga"><button id="subito" class="forte">Salva e pubblica</button><button id="salva">Solo salva</button><button id="anteprima">Anteprima 3D</button><button id="inverti">Inverti</button><button id="pulisci">Ricomincia</button></div>
       </div>
       <h2>I tuoi percorsi</h2>
       <ul id="miei" class="lista"></ul>
@@ -77,7 +77,7 @@
       <ul id="tornei" class="lista"></ul>
     </div>
   </section>
-  <div id="mappa" aria-label="Mappa"><div id="carico" role="status" hidden>Carico le strade…</div></div>
+  <div id="mappa" aria-label="Mappa"><div id="carico" role="status" hidden>Carico le strade…</div><div id="volo" hidden><button id="v-play">Pausa</button><input type="range" id="v-pos" min="0" max="1000" value="0" aria-label="Punto del percorso"><span id="v-km"></span><button id="v-fine">Chiudi</button></div></div>
 </main>
 <dialog id="conferma"><form method="dialog"><h2 id="c-t"></h2><p id="c-p"></p><div class="riga"><button value="ok" class="forte" id="c-ok"></button><button value="no">Annulla</button></div></form></dialog>
 <script src="server.js"></script>

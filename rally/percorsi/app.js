@@ -34,9 +34,9 @@ map.on('load',()=>{
 });
 map.on('moveend',()=>{clearTimeout(attesa);attesa=setTimeout(zona,500)});
 // ------------------------------------------------ strade della zona inquadrata
-let attesa=0,carico=0;
+let attesa=0,carico=0,volo=null;
 async function zona(){
-  if(!map.getSource('rete')||document.body.classList.contains('tornei'))return;
+  if(volo||!map.getSource('rete')||document.body.classList.contains('tornei'))return;
   if(map.getZoom()<VICINO){if(!punti.length&&!gara)dice('stato','Cerca un luogo o avvicinati fino a pochi km: strade e incroci compaiono da soli.');return}
   const b=map.getBounds(),q=[b.getSouth(),b.getWest(),b.getNorth(),b.getEast()];
   if(R.caricata(q))return;
@@ -64,6 +64,7 @@ function guida(){
   if(t)dice('stato',t);
 }
 map.on('click',e=>{
+  if(volo)return;
   if(map.getZoom()<VICINO){map.easeTo({center:e.lngLat,zoom:14.6});return}
   if(aperto){punti=[];gambe=[];via=[];gara=null;aperto=null}
   const p=e.point,lontano=id=>{const q=map.project(R.pos(id));return Math.hypot(q.x-p.x,q.y-p.y)};
@@ -80,7 +81,7 @@ map.on('click',e=>{
 function prendi(strada,id){punti.push(id);if(punti.length>1)gambe.push(strada);calcola()}
 $('annulla').onclick=()=>{punti.pop();gambe.length=Math.max(punti.length-1,0);calcola()};
 function calcola(){
-  giro++;via=[];let ko='';gambe.length=Math.max(punti.length-1,0);
+  atterra();giro++;via=[];let ko='';gambe.length=Math.max(punti.length-1,0);
   for(let i=1;i<punti.length;i++){
     const g=gambe[i-1]??=R.breve(punti[i-1],punti[i],via);
     if(!g){ko='Tra questi punti non trovo una strada: togli l\'ultimo, oppure sposta la mappa per caricare la zona in mezzo.';via=[];break}
@@ -103,6 +104,7 @@ function segna(){
   if(punti.length)$('punti').append(el('li',{textContent:anello?'Anello chiuso':`${punti.length} ${punti.length===1?'punto':'punti'}`}));
 }
 async function mostra(nome){
+  atterra();
   const g=gara,n=giro;disegna();$('scheda').hidden=false;$('nome').value=nome;
   const c=R.curve(g.route);g.c=c;
   $('n-km').textContent=km(g.length);$('n-tor').textContent=c.tornanti;$('n-cur').textContent=c.curve;$('n-ste').textContent=Math.round(g.sterrato*100)+'%';$('n-su').textContent=$('n-giu').textContent='…';
@@ -124,6 +126,63 @@ $('inverti').onclick=()=>{
   else if(gara){gara={...gara,route:[...gara.route].reverse(),rough:[...gara.rough].reverse()};aperto=null;giro++;mostra($('nome').value)}
 };
 $('pulisci').onclick=()=>{punti=[];gambe=[];gara=null;aperto=null;calcola()};
+// ------------------------------------------------ anteprima: sorvolo 3D lungo il percorso
+const RETE=['rete-b','rete','rami-b','rami','rami-tocco','incroci'];
+const INUTILI=/^(poi|road_one_way|highway-shield|road_shield|airport|boundary|highway-name-(minor|path)|(water_name|waterway_line))/;      // in volo solo nomi di paesi, vie e acque
+const lisci=(p,n)=>p.map((_,i)=>{let x=0,y=0,k=0;for(let j=Math.max(0,i-n);j<=Math.min(p.length-1,i+n);j++){x+=p[j][0];y+=p[j][1];k++}return[x/k,y/k]});
+const verso=(a,b)=>Math.atan2((b[0]-a[0])*Math.cos(a[1]*Math.PI/180),b[1]-a[1])*180/Math.PI;
+const sopra=k=>{for(const g of['gara-b','gara'])map.moveLayer(g,k)};
+function rilievo(){
+  if(map.getSource('quote'))return;
+  map.addSource('quote',{type:'raster-dem',encoding:'terrarium',tileSize:256,maxzoom:13,tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],attribution:'Quote: Mapzen, AWS Terrain Tiles'});
+  // il primo strato di scritte: le ombre del rilievo stanno sotto strade e nomi
+  const sotto=map.getStyle().layers.find(l=>/^(road|tunnel|bridge|building)/.test(l.id))?.id;
+  map.addLayer({id:'ombre',type:'hillshade',source:'quote',layout:{visibility:'none'},paint:{'hillshade-exaggeration':.45,'hillshade-shadow-color':'#3b3a33'}},sotto);
+}
+$('anteprima').onclick=async()=>{
+  if(!gara||volo)return;
+  const pr=R.campiona(gara.route,10);if(pr.length<20)return;
+  const v=volo={p:lisci(pr,3),t:lisci(pr,9),m:0,va:!matchMedia('(prefers-reduced-motion:reduce)').matches,dir:0,
+    prima:{center:map.getCenter(),zoom:map.getZoom(),bearing:map.getBearing(),pitch:map.getPitch()}};
+  v.tot=(v.p.length-1)*10;v.passo=v.tot/Math.min(90,Math.max(25,v.tot/45));v.dir=verso(v.t[0],v.t[9]);
+  document.body.classList.add('volo');if(innerWidth<=820)scrollTo(0,0);
+  rilievo();v.via=[...RETE,...map.getStyle().layers.map(l=>l.id).filter(k=>INUTILI.test(k))];for(const k of v.via)map.setLayoutProperty(k,'visibility','none');
+  // strade e percorso tutti sotto palazzi e scritte: mescolati, il rilievo si ridisegna più volte per fotogramma (da 26 a 5 al secondo)
+  sopra(map.getLayer('building-3d')?'building-3d':undefined);
+  map.setLayoutProperty('ombre','visibility','visible');map.setMaxPitch(75);map.setPixelRatio(Math.min(1,devicePixelRatio));map.setTerrain({source:'quote',exaggeration:1});
+  map.setSky?.({'sky-color':'#8fc1ee','horizon-color':'#dfeaf3','fog-color':'#dfe6ea','sky-horizon-blend':.6,'horizon-fog-blend':.6,'fog-ground-blend':.75});
+  $('carico').textContent='Preparo l\'anteprima…';$('carico').hidden=false;$('volo').hidden=false;tasto();inquadra();
+  await Promise.race([new Promise(r=>map.once('idle',r)),new Promise(r=>setTimeout(r,7000))]);
+  $('carico').hidden=true;$('carico').textContent='Carico le strade…';
+  if(volo!==v)return;
+  let t0=0,conta=0,da=0;const giro=t=>{if(volo!==v)return;const d=Math.min((t-(t0||t))/1000,.3);t0=t;
+    // computer lento: meno dettaglio, un passo per volta, finché il volo scorre
+    if(!v.va||document.hidden){conta=0;da=t}else if(++conta&&t-da>1800){const f=conta/(t-da)*1000;conta=0;da=t;if(f<24&&(v.meno=(v.meno||0)+1)<4)[()=>map.setPixelRatio(.75),()=>map.setPixelRatio(.6),()=>map.getStyle().layers.filter(l=>/^highway-name/.test(l.id)).forEach(l=>{map.setLayoutProperty(l.id,'visibility','none');v.via.push(l.id)})][v.meno-1]()}
+    if(v.va){v.m+=v.passo*d;if(v.m>=v.tot){v.m=v.tot;v.va=false;tasto()}inquadra(d)}
+    requestAnimationFrame(giro)};
+  requestAnimationFrame(giro);
+};
+function inquadra(d=0){
+  const v=volo,u=v.m/10,i=Math.min(u|0,v.p.length-2),k=u-i,a=v.p[i],b=v.p[i+1],n=v.t.length-1;
+  // si guarda verso la strada che arriva; la camera gira piano, così i tornanti non fanno girare la testa
+  const q=verso(v.t[Math.max(0,Math.min(i,n-9)-2)],v.t[Math.min(n,Math.min(i,n-9)+9)]),g=((q-v.dir+540)%360)-180;
+  v.dir+=d?g*Math.min(1,d*1.6):g;
+  map.jumpTo({center:[a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k],bearing:v.dir,pitch:60,zoom:16.1});
+  $('v-pos').value=v.m/v.tot*1000;$('v-km').textContent=(v.m/1000).toFixed(1).replace('.',',')+' / '+km(v.tot);
+}
+const tasto=()=>$('v-play').textContent=volo.va?'Pausa':volo.m>=volo.tot?'Rivedi':'Riprendi';
+$('v-play').onclick=()=>{if(volo.m>=volo.tot){volo.m=0;volo.va=true;inquadra()}else volo.va=!volo.va;tasto()};
+$('v-pos').oninput=()=>{volo.m=$('v-pos').value/1000*volo.tot;volo.va=false;tasto();inquadra()};
+// chi muove la mappa si ferma a guardare
+for(const k of['dragstart','rotatestart','pitchstart','wheel'])map.on(k,e=>{if(volo?.va&&(k==='wheel'||e.originalEvent)){volo.va=false;tasto()}});
+function atterra(){
+  if(!volo)return;const p=volo.prima,via_=volo.via;volo=null;document.body.classList.remove('volo');
+  $('volo').hidden=$('carico').hidden=true;map.setTerrain(null);map.setSky?.(undefined);map.setLayoutProperty('ombre','visibility','none');
+  sopra('rami-b');for(const k of via_)map.setLayoutProperty(k,'visibility','visible');
+  map.setPixelRatio(devicePixelRatio);map.jumpTo(p);map.setMaxPitch(60);
+}
+$('v-fine').onclick=atterra;
+addEventListener('keydown',e=>{if(e.key==='Escape')atterra()});
 // ------------------------------------------------ percorsi salvati nel browser
 let miei=S.leggi('percorsi',[]);
 const tieni=()=>{S.scrivi('percorsi',miei);elenco()};
@@ -243,7 +302,7 @@ async function tornei(){
 // ------------------------------------------------ nome, finestre, schede
 function chiedi(t,p,ok){return new Promise(r=>{$('c-t').textContent=t;$('c-p').textContent=p;$('c-ok').textContent=ok;const d=$('conferma');d.returnValue='';d.onclose=()=>r(d.returnValue==='ok');d.showModal()})}
 $('pilota').textContent='Pilota: '+S.PILOTA;
-function scheda(k){for(const x of['percorso','torneo']){const s=x===k;$('p-'+x).hidden=!s;$('t-'+x).setAttribute('aria-selected',s)}document.body.classList.toggle('tornei',k==='torneo');if(k==='percorso'){map.resize();zona()}else{vediProve();tornei()}}
+function scheda(k){atterra();for(const x of['percorso','torneo']){const s=x===k;$('p-'+x).hidden=!s;$('t-'+x).setAttribute('aria-selected',s)}document.body.classList.toggle('tornei',k==='torneo');if(k==='percorso'){map.resize();zona()}else{vediProve();tornei()}}
 $('t-percorso').onclick=()=>scheda('percorso');$('t-torneo').onclick=()=>scheda('torneo');
 $('prova').hidden=!S.PROVA;elenco();vediProve();if(S.PROVA)window.PROVA={map,get gara(){return gara},get rami(){return rami},get punti(){return punti}};
 })();

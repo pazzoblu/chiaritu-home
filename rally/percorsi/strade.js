@@ -92,5 +92,5 @@ async function profilo(r){
   let su=0,giu=0,rif=s[0];for(const v of s){if(v-rif>3){su+=v-rif;rif=v}else if(rif-v>3){giu+=rif-v;rif=v}}
   return{h:s,su:Math.round(su),giu:Math.round(giu)};
 }
-window.Strade={dist,carica,attorno,vicino,rami,breve,misura,rete,incroci,incrocio,curve,profilo,pos:i=>nodi.get(i),caricata:b=>zone.some(z=>dentro(z,b))};
+window.Strade={dist,campiona,carica,attorno,vicino,rami,breve,misura,rete,incroci,incrocio,curve,profilo,pos:i=>nodi.get(i),caricata:b=>zone.some(z=>dentro(z,b))};
 })();

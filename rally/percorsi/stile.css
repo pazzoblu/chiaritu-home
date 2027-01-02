@@ -7,6 +7,7 @@ header{display:flex;align-items:center;gap:20px;padding:10px 16px;background:var
 nav{display:flex;gap:4px;background:var(--fondo);padding:4px;border-radius:24px}
 nav button{border:0;background:none;border-radius:20px;padding:8px 20px;font-weight:600}
 nav [aria-selected=true]{background:var(--ambra);color:#241700}
+#pilota{border:1px solid var(--bordo);border-radius:20px;padding:8px 14px;color:var(--ambra);font-weight:600}
 .chip{margin-left:auto;max-width:40vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 button,input,select{font:inherit;color:inherit;border:1px solid var(--bordo);border-radius:9px;background:var(--carta);padding:9px 13px;min-height:42px}
 button{cursor:pointer}button:hover{border-color:var(--ambra)}button:disabled{opacity:.45;cursor:default}
@@ -21,6 +22,8 @@ input,select{width:100%;background:var(--fondo)}
 main{flex:1;min-height:0;display:grid;grid-template-columns:400px 1fr}
 #pannello{overflow-y:auto;padding:16px;background:var(--pann)}
 #mappa{min-height:0}
+#carico{position:absolute;left:12px;top:12px;z-index:3;background:var(--pann);border:1px solid var(--bordo);border-radius:20px;padding:7px 14px}
+.passi{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.passi li{padding:5px 12px!important}
 h2{font-size:17px;margin:24px 0 8px}h2 span{color:var(--spento);font-weight:400}
 form label,#scheda label{display:block;color:var(--spento);font-size:14px;margin-bottom:10px}label input,label select{margin-top:4px;color:var(--testo);font-size:16px}
 #cerca{display:flex;gap:8px}#cerca button{flex:none}

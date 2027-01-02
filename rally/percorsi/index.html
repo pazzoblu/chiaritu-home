@@ -26,7 +26,7 @@
     <button role="tab" id="t-percorso" aria-controls="p-percorso" aria-selected="true">Percorsi</button>
     <button role="tab" id="t-torneo" aria-controls="p-torneo" aria-selected="false">Tornei</button>
   </nav>
-  <button id="pilota" class="chip" title="Il nome con cui firmi percorsi e tornei"></button>
+  <span id="pilota" class="chip" title="Percorsi e tornei sono firmati col tuo utente nel gioco"></span>
   <button id="esci" hidden>Esci</button>
 </header>
 <div id="prova" hidden>Modalità prova: niente va sul server del gioco.</div>
@@ -36,7 +36,7 @@
       <form id="cerca"><input id="q" type="search" placeholder="Cerca una città, un passo, una via" aria-label="Cerca un luogo"><button>Cerca</button></form>
       <ul id="trovati"></ul>
       <p id="stato" class="stato" role="status">Avvicinati a una strada sulla mappa e tocca la partenza.</p>
-      <ol id="punti"></ol>
+      <div class="passi"><ol id="punti"></ol><button id="annulla" hidden>Togli ultimo tratto</button></div>
       <div id="scheda" hidden>
         <dl class="numeri">
           <div><dt>Lunghezza</dt><dd id="n-km"></dd></div>
@@ -48,7 +48,7 @@
         </dl>
         <canvas id="profilo" height="92" aria-label="Profilo altimetrico"></canvas>
         <label>Nome del percorso<input id="nome" maxlength="40"></label>
-        <div class="riga"><button id="salva" class="forte">Salva percorso</button><button id="inverti">Inverti</button><button id="pulisci">Ricomincia</button></div>
+        <div class="riga"><button id="subito" class="forte">Salva e pubblica</button><button id="salva">Solo salva</button><button id="inverti">Inverti</button><button id="pulisci">Ricomincia</button></div>
       </div>
       <h2>I tuoi percorsi</h2>
       <ul id="miei" class="lista"></ul>
@@ -77,9 +77,8 @@
       <ul id="tornei" class="lista"></ul>
     </div>
   </section>
-  <div id="mappa" aria-label="Mappa"></div>
+  <div id="mappa" aria-label="Mappa"><div id="carico" role="status" hidden>Carico le strade…</div></div>
 </main>
-<dialog id="chi"><form method="dialog"><h2>Il tuo nome pilota</h2><p>Compare come autore di percorsi e tornei. Dev'essere diverso da quello che usi nel gioco, perché ogni nome è unico.</p><input id="nick" maxlength="16" placeholder="Da 2 a 16 lettere" aria-label="Nome pilota"><p id="nstato" class="stato" role="status"></p><div class="riga"><button value="ok" id="nok" class="forte">Usa questo nome</button><button value="no" formnovalidate>Annulla</button></div></form></dialog>
 <dialog id="conferma"><form method="dialog"><h2 id="c-t"></h2><p id="c-p"></p><div class="riga"><button value="ok" class="forte" id="c-ok"></button><button value="no">Annulla</button></div></form></dialog>
 <script src="server.js"></script>
 <script src="porta.js"></script>

@@ -3,7 +3,7 @@
 const SRV=['https://overpass-api.de/api/interpreter','https://overpass.openstreetmap.fr/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
 const TIPI='trunk|primary|secondary|tertiary|unclassified|residential|track|road|living_street|service|trunk_link|primary_link|secondary_link|tertiary_link';
 const GREZZO=new Set(['gravel','unpaved','dirt','ground','compacted','fine_gravel','grass','earth','mud','sand','pebblestone']);
-const nodi=new Map(),vic=new Map(),prese=new Set();let zone=[];
+const nodi=new Map(),vic=new Map(),prese=new Set(),vie=[];let zone=[];
 const rad=Math.PI/180;
 function dist(a,b){const x=(a[0]-b[0])*rad*Math.cos((a[1]+b[1])/2*rad),y=(a[1]-b[1])*rad;return Math.hypot(x,y)*6371000}
 async function overpass(q){
@@ -24,7 +24,8 @@ async function carica(b){
   const d=await overpass(`[out:json][timeout:25];way["highway"~"^(${TIPI})$"]["access"!~"private|no"](${b.map(v=>v.toFixed(5)).join(',')});out geom;`);
   for(const e of d.elements){
     if(prese.has(e.id)||!e.geometry)continue;prese.add(e.id);
-    const t=e.tags,g=t.highway==='track'||GREZZO.has(t.surface),nm=t.name||t.ref||'';
+    const t=e.tags,g=t.highway==='track'||GREZZO.has(t.surface),lat=s=>!/[^\u0000-\u036f\u1e00-\u1eff\u2000-\u2bff]/.test(s),nm=[t['name:it'],t.name,t['name:en'],t.int_name,t['name:ja-Latn'],t['name:zh-Latn-pinyin'],t['name:ko-Latn']].find(s=>s&&lat(s))||t.ref||t.name||'';
+    vie.push([e.nodes,g]);
     e.nodes.forEach((n,i)=>nodi.set(n,[e.geometry[i].lon,e.geometry[i].lat]));
     for(let i=1;i<e.nodes.length;i++){const a=e.nodes[i-1],c=e.nodes[i],m=dist(nodi.get(a),nodi.get(c));
       (vic.get(a)??vic.set(a,[]).get(a)).push([c,m,g,nm]);(vic.get(c)??vic.set(c,[]).get(c)).push([a,m,g,nm])}
@@ -32,7 +33,7 @@ async function carica(b){
   zone.push(b);
 }
 const attorno=(p,m)=>{const y=m/111320,x=y/Math.cos(p[1]*rad);return[p[1]-y,p[0]-x,p[1]+y,p[0]+x]};
-function vicino(p,max=180){let id=null,md=max;for(const[k,q]of nodi){if(Math.abs(q[1]-p[1])>.004)continue;const d=dist(p,q);if(d<md){md=d;id=k}}return id}
+function vicino(p,max=180){let id=null,md=max;for(const[k,q]of nodi){if(Math.abs(q[1]-p[1])>.004||!incrocio(k))continue;const d=dist(p,q);if(d<md){md=d;id=k}}return id}
 // Percorso più corto. Ripassare da una strada già fatta costa di più: così una tappa intermedia non torna indietro se può evitarlo.
 function via(a,b,fatte){
   const D=new Map([[a,0]]),P=new Map(),fatto=new Set(),h=[[0,a]];
@@ -43,14 +44,30 @@ function via(a,b,fatte){
   if(!fatto.has(b))return null;
   const o=[b];while(o[0]!==a)o.unshift(P.get(o[0]));return o;
 }
-function percorso(pp){
-  let ids=[];const f=new Set();
-  for(let i=1;i<pp.length;i++){const l=via(pp[i-1],pp[i],f);if(!l)return null;
-    for(let k=1;k<l.length;k++)f.add(l[k-1]<l[k]?l[k-1]+'-'+l[k]:l[k]+'-'+l[k-1]);ids=ids.concat(i>1?l.slice(1):l)}
+// Come nell'app: un incrocio è dove si può scegliere (o dove la strada finisce)
+const vicini=a=>[...new Set((vic.get(a)||[]).map(x=>x[0]))];
+const incrocio=a=>vicini(a).length!==2;
+// Le strade che partono da a, ognuna fino al prossimo incrocio; evita = nodi del percorso già fatto
+function rami(a,da,evita){
+  const o=[];
+  for(const n of vicini(a)){
+    if(n===da)continue;const p=[a,n],c=new Set(p);let u=a,x=n;
+    while(!evita.has(x)){const v=vicini(x);if(v.length!==2)break;const y=v[0]===u?v[1]:v[0];if(c.has(y))break;p.push(y);c.add(y);u=x;x=y}
+    o.push(p);
+  }
+  return o;
+}
+const tratto=(a,b)=>a<b?a+'-'+b:b+'-'+a;
+function breve(a,b,ids){const f=new Set();for(let i=1;i<ids.length;i++)f.add(tratto(ids[i-1],ids[i]));return via(a,b,f)}
+function misura(ids){
   const route=ids.map(i=>nodi.get(i).map(v=>+v.toFixed(6))),rough=[],nomi={};let m=0,sterr=0;
   for(let i=1;i<ids.length;i++){const e=vic.get(ids[i-1]).find(x=>x[0]===ids[i]);rough.push(e[2]);m+=e[1];if(e[2])sterr+=e[1];if(e[3])nomi[e[3]]=(nomi[e[3]]||0)+e[1]}
   return{ids,route,rough,length:Math.round(m),sterrato:m?sterr/m:0,nome:Object.entries(nomi).sort((a,b)=>b[1]-a[1])[0]?.[0]||''};
 }
+// Rete e incroci da disegnare sulla mappa
+const linea=(c,p={})=>({type:'Feature',properties:p,geometry:{type:'LineString',coordinates:c}});
+const rete=()=>({type:'FeatureCollection',features:vie.map(([n,g])=>linea(n.map(i=>nodi.get(i)),{g}))});
+const incroci=()=>({type:'FeatureCollection',features:[...vic.keys()].filter(incrocio).map(i=>({type:'Feature',properties:{id:i},geometry:{type:'Point',coordinates:nodi.get(i)}}))});
 // Punti ogni 10 m, per curve e quote
 function campiona(r,passo){const o=[r[0]];let av=0;for(let i=1;i<r.length;i++){const d=dist(r[i-1],r[i]);let s=passo-av;while(s<=d){const k=s/d;o.push([r[i-1][0]+(r[i][0]-r[i-1][0])*k,r[i-1][1]+(r[i][1]-r[i-1][1])*k]);s+=passo}av=d-(s-passo)}return o}
 function curve(r){
@@ -75,5 +92,5 @@ async function profilo(r){
   let su=0,giu=0,rif=s[0];for(const v of s){if(v-rif>3){su+=v-rif;rif=v}else if(rif-v>3){giu+=rif-v;rif=v}}
   return{h:s,su:Math.round(su),giu:Math.round(giu)};
 }
-window.Strade={dist,carica,attorno,vicino,percorso,curve,profilo,pos:i=>nodi.get(i)};
+window.Strade={dist,carica,attorno,vicino,rami,breve,misura,rete,incroci,incrocio,curve,profilo,pos:i=>nodi.get(i),caricata:b=>zone.some(z=>dentro(z,b))};
 })();

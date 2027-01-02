@@ -9,60 +9,106 @@ const map=new maplibregl.Map({container:'mappa',style:'https://tiles.openfreemap
 map.addControl(new maplibregl.NavigationControl({showCompass:false}),'top-right');
 map.addControl(new maplibregl.ScaleControl());
 map.getCanvas().style.cursor='crosshair';
-map.on('load',()=>{
-  map.addSource('gara',{type:'geojson',data:linea([])});
-  map.addLayer({id:'gara-b',type:'line',source:'gara',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#241700','line-width':10}});
-  map.addLayer({id:'gara',type:'line',source:'gara',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#ffbe32','line-width':6}});
-  disegna();
+// Nomi coi nostri caratteri: in italiano se c'è, poi la forma latina
+map.on('style.load',()=>{
+  const campi=['name:it','name_it','name:latin','name:en','name_en','name'];
+  const nome=['case',...campi.flatMap(k=>[['all',['has',k],['<',['to-string',['get',k]],'\u0370']],['get',k]]),''];
+  for(const l of map.getStyle().layers){const t=l.layout?.['text-field'];if(t&&JSON.stringify(t).includes('name'))map.setLayoutProperty(l.id,'text-field',nome)}
 });
-const linea=c=>({type:'Feature',properties:{},geometry:{type:'LineString',coordinates:c}});
-// ------------------------------------------------ percorso in costruzione
-let punti=[],pin=[],gara=null,giro=0,aperto=null;
-function disegna(){map.getSource('gara')?.setData(linea(gara?gara.route:[]))}
-map.on('click',e=>{if(map.getZoom()<11){dice('stato','Troppo lontano: avvicinati finché vedi le strade.','no');return}aggiungi([e.lngLat.lng,e.lngLat.lat])});
-async function aggiungi(p){
-  if(aperto){punti=[];aperto=null}
-  const n=++giro;dice('stato','Carico le strade…');
-  try{await R.carica(R.attorno(p,900))}catch(x){dice('stato',x.message,'no');return}
-  const id=R.vicino(p);if(id===null){dice('stato','Qui non ci sono strade percorribili: tocca più vicino a una strada.','no');return}
-  if(punti.at(-1)===id){dice('stato','È lo stesso punto di prima.','no');return}
-  punti.push(id);if(n===giro)await calcola();
+const linea=c=>({type:'Feature',properties:{},geometry:{type:'LineString',coordinates:c}}),vuota={type:'FeatureCollection',features:[]};
+const VICINO=14;                                         // da questo ingrandimento compaiono strade e incroci, come nell'app
+map.on('load',()=>{
+  for(const k of['rete','rami','gara','incroci'])map.addSource(k,{type:'geojson',data:vuota});
+  const L=(id,source,paint,extra={})=>map.addLayer({id,type:'line',source,layout:{'line-cap':'round','line-join':'round'},paint,...extra});
+  const largo=(a,b)=>['interpolate',['linear'],['zoom'],14,a,18,b];
+  L('rete-b','rete',{'line-color':'#1d2732','line-width':largo(4,11)},{minzoom:VICINO});
+  L('rete','rete',{'line-color':['case',['get','g'],'#d9a25f','#ffffff'],'line-width':largo(2.2,7)},{minzoom:VICINO});
+  L('gara-b','gara',{'line-color':'#241700','line-width':11});
+  L('gara','gara',{'line-color':'#ffbe32','line-width':7});
+  L('rami-b','rami',{'line-color':'#12300a','line-width':11});
+  L('rami','rami',{'line-color':'#8bf04a','line-width':7});
+  L('rami-tocco','rami',{'line-color':'#000','line-opacity':0,'line-width':30});
+  map.addLayer({id:'incroci',type:'circle',source:'incroci',minzoom:VICINO,paint:{'circle-radius':['interpolate',['linear'],['zoom'],14,3,16,6,18,8],'circle-color':'#fff','circle-stroke-color':'#1d2732','circle-stroke-width':2}});
+  for(const k of['rami-tocco','incroci']){map.on('mouseenter',k,()=>map.getCanvas().style.cursor='pointer');map.on('mouseleave',k,()=>map.getCanvas().style.cursor='crosshair')}
+  disegna();zona();
+});
+map.on('moveend',()=>{clearTimeout(attesa);attesa=setTimeout(zona,500)});
+// ------------------------------------------------ strade della zona inquadrata
+let attesa=0,carico=0;
+async function zona(){
+  if(!map.getSource('rete')||document.body.classList.contains('tornei'))return;
+  if(map.getZoom()<VICINO){if(!punti.length&&!gara)dice('stato','Cerca un luogo o avvicinati fino a pochi km: strade e incroci compaiono da soli.');return}
+  const b=map.getBounds(),q=[b.getSouth(),b.getWest(),b.getNorth(),b.getEast()];
+  if(R.caricata(q))return;
+  const n=++carico,y=(q[2]-q[0])*.15,x=(q[3]-q[1])*.15;    // un po' di margine: spostandosi poco non si riscarica
+  $('carico').hidden=false;
+  try{await R.carica([q[0]-y,q[1]-x,q[2]+y,q[3]+x]);strade();if(!punti.length&&!gara)guida()}
+  catch(e){if(n===carico&&!gara)dice('stato',e.message,'no')}
+  if(n===carico)$('carico').hidden=true;
 }
-async function calcola(){
-  const n=++giro;segna();
-  if(punti.length<2){gara=null;disegna();$('scheda').hidden=true;dice('stato',punti.length?'Ora tocca l\'arrivo. Altri tocchi allungano il percorso.':'Tocca la partenza sulla mappa.');return}
-  dice('stato','Cerco la strada…');
-  try{
-    let g=null;
-    for(const m of[700,2200]){                        // prima il riquadro stretto, poi uno più largo
-      const q=punti.map(R.pos),b=q.map(p=>R.attorno(p,m));
-      const z=[Math.min(...b.map(x=>x[0])),Math.min(...b.map(x=>x[1])),Math.max(...b.map(x=>x[2])),Math.max(...b.map(x=>x[3]))];
-      if(R.dist([z[1],z[0]],[z[3],z[2]])>24000)throw new Error('I punti sono troppo lontani: una gara è lunga al massimo 8 km.');
-      await R.carica(z);if(n!==giro)return;
-      g=R.percorso(punti);if(g&&g.length<=MAX)break;
-    }
-    if(!g)throw new Error('Non c\'è una strada che unisca questi punti.');
-    gara=g;mostra(('PS '+(g.nome||'SENZA NOME')).toUpperCase().slice(0,40));
-  }catch(x){if(n===giro){gara=null;disegna();$('scheda').hidden=true;dice('stato',x.message,'no')}}
+function strade(){map.getSource('rete').setData(R.rete());map.getSource('incroci').setData(R.incroci());if(punti.length)verdi()}
+// ------------------------------------------------ percorso in costruzione: incroci toccati e, fra uno e l'altro, la strada fatta
+let punti=[],gambe=[],via=[],pin=[],gara=null,giro=0,aperto=null,rami=[];
+const chiuso=()=>via.length>3&&via[0]===via.at(-1);
+function disegna(){map.getSource('gara')?.setData(linea(via.length>1?via.map(R.pos):gara?gara.route:[]));map.getSource('rami')?.setData({type:'FeatureCollection',features:rami.map((r,i)=>({...linea(r.map(R.pos)),properties:{i}}))})}
+function verdi(){
+  rami=[];const u=punti.at(-1);
+  if(u!==undefined&&!chiuso()){
+    const fatti=new Set(via);fatti.delete(u);const lungo=via.length>2&&R.misura(via).length>600;
+    rami=R.rami(u,via.at(-2),fatti).filter(r=>!fatti.has(r[1])&&(!fatti.has(r.at(-1))||lungo&&r.at(-1)===via[0]));
+  }
+  disegna();
+}
+function guida(){
+  const t=!punti.length?'Tocca un incrocio (pallino bianco) per la partenza.':punti.length<2?'Tocca la strada da prendere (in verde), oppure un incrocio più lontano.':'';
+  if(t)dice('stato',t);
+}
+map.on('click',e=>{
+  if(map.getZoom()<VICINO){map.easeTo({center:e.lngLat,zoom:14.6});return}
+  if(aperto){punti=[];gambe=[];via=[];gara=null;aperto=null}
+  const p=e.point,lontano=id=>{const q=map.project(R.pos(id));return Math.hypot(q.x-p.x,q.y-p.y)};
+  // vicino all'incrocio le strade verdi si toccano: lì non si sceglie
+  const qui=punti.length?lontano(punti.at(-1)):99;
+  const box=[[p.x-22,p.y-22],[p.x+22,p.y+22]],inc=map.queryRenderedFeatures(box,{layers:['incroci']}).map(f=>f.properties.id).sort((a,b)=>lontano(a)-lontano(b))[0];
+  const verde=map.queryRenderedFeatures(p,{layers:['rami-tocco']})[0];
+  if(inc!==undefined&&lontano(inc)<10&&inc!==punti.at(-1)){const r=verde&&rami[verde.properties.i];prendi(r&&r.at(-1)===inc?r:null,inc);return}
+  if(verde&&qui>14){const r=rami[verde.properties.i];prendi(r,r.at(-1));return}
+  if(inc===undefined){dice('stato','Tocca un pallino bianco (incrocio) o una strada verde. Ingrandisci se non si vedono.','no');return}
+  if(inc===punti.at(-1))return;
+  prendi(null,inc);
+});
+function prendi(strada,id){punti.push(id);if(punti.length>1)gambe.push(strada);calcola()}
+$('annulla').onclick=()=>{punti.pop();gambe.length=Math.max(punti.length-1,0);calcola()};
+function calcola(){
+  giro++;via=[];let ko='';gambe.length=Math.max(punti.length-1,0);
+  for(let i=1;i<punti.length;i++){
+    const g=gambe[i-1]??=R.breve(punti[i-1],punti[i],via);
+    if(!g){ko='Tra questi punti non trovo una strada: togli l\'ultimo, oppure sposta la mappa per caricare la zona in mezzo.';via=[];break}
+    via=via.concat(via.length?g.slice(1):g);
+  }
+  segna();verdi();
+  if(via.length<2){gara=null;$('scheda').hidden=true;ko?dice('stato',ko,'no'):guida();return}
+  gara=R.misura(via);mostra(('PS '+(gara.nome||'DALLA MAPPA')).toUpperCase().slice(0,40));
 }
 function segna(){
-  pin.forEach(p=>p.remove());pin=[];$('punti').replaceChildren();
+  pin.forEach(p=>p.remove());pin=[];$('punti').replaceChildren();$('annulla').hidden=!punti.length;
+  const anello=chiuso();
   punti.forEach((id,i)=>{
-    const ult=i===punti.length-1&&i>0,t=i===0?'P':ult?'A':String(i);
-    const e=el('div',{className:'pin'+(ult?' arrivo':'')},el('span',{textContent:t})),w=el('div',{},e);
-    const m=new maplibregl.Marker({element:w,anchor:'bottom',draggable:true}).setLngLat(R.pos(id)).addTo(map);
-    m.on('dragend',async()=>{const q=m.getLngLat(),p=[q.lng,q.lat];try{await R.carica(R.attorno(p,900))}catch(x){dice('stato',x.message,'no');segna();return}const v=R.vicino(p);if(v!==null)punti[i]=v;calcola()});
-    w.addEventListener('click',x=>x.stopPropagation());pin.push(m);
-    const nome=i===0?'Partenza':ult?'Arrivo':'Tappa '+i;
-    $('punti').append(el('li',{},nome,el('button',{textContent:'×',title:'Togli '+nome.toLowerCase(),ariaLabel:'Togli '+nome.toLowerCase(),onclick(){punti.splice(i,1);calcola()}})));
+    const ult=i===punti.length-1&&i>0;
+    if((i===0||ult)&&!(anello&&ult)){
+      const e=el('div',{className:'pin'+(ult?' arrivo':'')},el('span',{textContent:i===0?'P':'A'})),w=el('div',{},e);w.style.pointerEvents='none';
+      pin.push(new maplibregl.Marker({element:w,anchor:'bottom'}).setLngLat(R.pos(id)).addTo(map));
+    }
   });
+  if(punti.length)$('punti').append(el('li',{textContent:anello?'Anello chiuso':`${punti.length} ${punti.length===1?'punto':'punti'}`}));
 }
 async function mostra(nome){
   const g=gara,n=giro;disegna();$('scheda').hidden=false;$('nome').value=nome;
   const c=R.curve(g.route);g.c=c;
   $('n-km').textContent=km(g.length);$('n-tor').textContent=c.tornanti;$('n-cur').textContent=c.curve;$('n-ste').textContent=Math.round(g.sterrato*100)+'%';$('n-su').textContent=$('n-giu').textContent='…';
-  const ko=g.length>MAX?`È lungo ${km(g.length)}: il massimo è 8. Togli o sposta un punto.`:g.length<MIN?'È troppo corto: servono almeno 1,2 km.':'';
-  $('salva').disabled=!!ko;dice('stato',ko||'Percorso valido. Trascina i segnaposto per cambiarlo.',ko?'no':'ok');
+  const lungo=g.length>MAX,corto=g.length<MIN;
+  const t=lungo?`È lungo ${km(g.length)}: il massimo è 8. Togli l'ultimo tratto.`:corto?`${km(g.length)}: troppo corto, servono almeno 1,2 km. Tocca la prossima strada verde o un incrocio più lontano.`:aperto?'Percorso salvato. Per farne uno nuovo tocca la mappa.':chiuso()?'Anello: si parte e si arriva allo stesso punto. I giri si scelgono nel gioco.':'Va bene così: salvalo, oppure continua con una strada verde.';
+  $('salva').disabled=$('subito').disabled=lungo||corto;dice('stato',t,lungo?'no':corto?'':'ok');
   $('profilo').getContext('2d').clearRect(0,0,9999,999);
   try{const p=await R.profilo(g.route);if(n!==giro||g!==gara)return;$('n-su').textContent=p.su+' m';$('n-giu').textContent=p.giu+' m';traccia(p.h)}catch{$('n-su').textContent=$('n-giu').textContent='–'}
 }
@@ -74,19 +120,21 @@ function traccia(h){
   x.fillStyle='#a4adb9';x.font='13px "Segoe UI",sans-serif';x.fillText(`da ${Math.round(lo)} a ${Math.round(Math.max(...h))} m`,2,13);
 }
 $('inverti').onclick=()=>{
-  if(punti.length){punti.reverse();calcola()}
+  if(punti.length){punti.reverse();gambe=gambe.reverse().map(g=>g&&[...g].reverse());calcola()}
   else if(gara){gara={...gara,route:[...gara.route].reverse(),rough:[...gara.rough].reverse()};aperto=null;giro++;mostra($('nome').value)}
 };
-$('pulisci').onclick=()=>{punti=[];gara=null;aperto=null;calcola()};
+$('pulisci').onclick=()=>{punti=[];gambe=[];gara=null;aperto=null;calcola()};
 // ------------------------------------------------ percorsi salvati nel browser
 let miei=S.leggi('percorsi',[]);
 const tieni=()=>{S.scrivi('percorsi',miei);elenco()};
-$('salva').onclick=()=>{
+function salva(){
   const n=$('nome').value.trim();if(n.length<2){dice('stato','Dai un nome al percorso (almeno 2 lettere).','no');return}
   const uguale=miei.find(m=>JSON.stringify(m.route)===JSON.stringify(gara.route));
-  if(uguale){uguale.name=n}else miei.unshift({id:Date.now(),name:n,route:gara.route,rough:gara.rough,length:gara.length});
-  tieni();dice('stato','Salvato. Pubblicalo per avere il codice, oppure mettilo in un torneo.','ok');
-};
+  const m=uguale||{id:Date.now(),route:gara.route,rough:gara.rough,length:gara.length};m.name=n;if(!uguale)miei.unshift(m);
+  tieni();dice('stato','Salvato. Pubblicalo per avere il codice, oppure mettilo in un torneo.','ok');return m;
+}
+$('salva').onclick=salva;
+$('subito').onclick=async()=>{const m=salva();if(!m)return;const b=$('subito');b.disabled=true;dice('stato','Pubblico…');try{await pubblica(m)}catch(x){dice('stato',x.message,'no')}b.disabled=false;elenco()};
 function elenco(){
   const u=$('miei');u.replaceChildren();if(!miei.length)u.append(el('li',{className:'vuoto',textContent:'Ancora nessuno. Quelli che salvi restano in questo browser.'}));
   for(const m of miei){
@@ -101,13 +149,12 @@ function elenco(){
   scelte();
 }
 function apri(m){
-  giro++;punti=[];aperto=m.id;segna();let s=0;for(let i=1;i<m.route.length;i++)if(m.rough[i-1])s+=R.dist(m.route[i-1],m.route[i]);
+  giro++;punti=[];gambe=[];via=[];rami=[];aperto=m.id;segna();let s=0;for(let i=1;i<m.route.length;i++)if(m.rough[i-1])s+=R.dist(m.route[i-1],m.route[i]);
   gara={route:m.route,rough:m.rough,length:m.length,sterrato:s/m.length};scheda('percorso');mostra(m.name);
   const b=m.route.reduce((b,p)=>b.extend(p),new maplibregl.LngLatBounds(m.route[0],m.route[0]));map.fitBounds(b,{padding:60,duration:0});
 }
-const MOT={nonick:'Prima scegli il nome pilota.',invalid:'Il server non accetta questi dati.',blocked:'Questo nome non è consentito: scegline un altro.',toomany:'Hai raggiunto il massimo: 50 percorsi, oppure 5 tornei aperti e 10 al giorno.'};
+const MOT={nonick:`Nel gioco non c'è un pilota di nome ${S.PILOTA}.`,invalid:'Il server non accetta questi dati.',blocked:'Questo nome non è consentito: scegline un altro.',toomany:'Hai raggiunto il massimo: 50 percorsi, oppure 5 tornei aperti e 10 al giorno.'};
 async function pubblica(m){
-  if(!await nome())throw new Error('Serve un nome pilota per pubblicare.');
   const r=(await S.rpc('rally_share_track',{p_name:m.name,p_route:m.route,p_rough:m.rough,p_length:m.length,p_circuit:false}))[0];
   if(r?.status!=='ok')throw new Error(MOT[r?.status]||'Pubblicazione non riuscita.');
   m.code=r.code;m.seed=r.seed;tieni();dice('stato',`Pubblicato: nel gioco si apre con il codice ${r.code}.`,'ok');
@@ -116,10 +163,13 @@ async function pubblica(m){
 $('cerca').onsubmit=async e=>{
   e.preventDefault();const q=$('q').value.trim();if(!q)return;const u=$('trovati');u.replaceChildren();
   try{
-    const d=await(await fetch('https://photon.komoot.io/api/?limit=5&q='+encodeURIComponent(q))).json();
+    const cerca=async l=>(await fetch('https://photon.komoot.io/api/?limit=5&q='+encodeURIComponent(q)+l)).json();
+    let d=await cerca('');
+    // in giapponese, greco, arabo... il servizio sa rispondere in inglese
+    if(d.features.some(f=>/[\u0370-\u1dff\u2c00-\uffff]/.test([f.properties.name,f.properties.city,f.properties.country].join(''))))d=await cerca('&lang=en');
     if(!d.features.length){dice('stato','Nessun luogo trovato con questo nome.','no');return}
     for(const f of d.features){const p=f.properties,t=[...new Set([p.name,p.city,p.state,p.country].filter(Boolean))].join(', ');
-      u.append(el('li',{},el('button',{textContent:t,onclick(){u.replaceChildren();map.jumpTo({center:f.geometry.coordinates,zoom:13});dice('stato','Tocca la partenza sulla mappa.')}})))}
+      u.append(el('li',{},el('button',{textContent:t,onclick(){u.replaceChildren();map.jumpTo({center:f.geometry.coordinates,zoom:14.6});dice('stato','Carico le strade…')}})))}
   }catch{dice('stato','La ricerca non risponde: spostati a mano sulla mappa.','no')}
 };
 // ------------------------------------------------ torneo
@@ -164,7 +214,6 @@ $('torneo').onsubmit=async e=>{
   if(n.length<2){dice('tstato','Dai un nome al torneo.','no');$('tn').focus();return}
   if(!prove.length){dice('tstato','Aggiungi almeno una prova.','no');return}
   if(prove.some(p=>p.mio&&!miei.some(m=>m.id===p.mio))){dice('tstato','Una prova non esiste più: toglila dall\'elenco.','no');return}
-  if(!await nome())return;
   const pub=$('tp').value==='1',opz=i=>$(i).selectedOptions[0].textContent.toLowerCase();
   if(!await chiedi('Creare il torneo?',`"${n}": ${prove.length} ${prove.length===1?'prova':'prove'}, ${opz('th')}, tentativi ${opz('ta')}, veicolo ${opz('tc')}. ${pub?'Lo vedranno subito tutti i giocatori.':'Entrerà solo chi ha il codice.'} Dopo non si può modificare, solo eliminare.`,'Crea torneo'))return;
   b.disabled=true;
@@ -183,7 +232,6 @@ $('torneo').onsubmit=async e=>{
 function resta(s){return s<=0?'chiuso':s>=172800?`ancora ${Math.round(s/86400)} giorni`:s>=5400?`ancora ${Math.round(s/3600)} ore`:`ancora ${Math.max(1,s/60|0)} min`}
 async function tornei(){
   const u=$('tornei');const vuoto=t=>u.replaceChildren(el('li',{className:'vuoto',textContent:t}));
-  if(!S.nome){vuoto('Qui trovi i tornei che crei da questo browser.');return}
   try{
     const l=(await S.rpc('rally_tour_list',{p_scope:'mine'})).filter(t=>t.is_mine);if(!l.length){vuoto('Ancora nessun torneo.');return}
     u.replaceChildren(...l.map(t=>el('li',{},el('b',{textContent:t.name}),el('span',{className:'codice',textContent:t.code}),el('small',{textContent:`${resta(t.secs_left)}, ${t.stages} prove, ${t.players} piloti${t.is_public?'':', solo con il codice'}`}),
@@ -194,15 +242,8 @@ async function tornei(){
 }
 // ------------------------------------------------ nome, finestre, schede
 function chiedi(t,p,ok){return new Promise(r=>{$('c-t').textContent=t;$('c-p').textContent=p;$('c-ok').textContent=ok;const d=$('conferma');d.returnValue='';d.onclose=()=>r(d.returnValue==='ok');d.showModal()})}
-function nome(sempre){
-  if(S.nome&&!sempre)return Promise.resolve(true);
-  return new Promise(r=>{const d=$('chi');$('nick').value=S.nome;dice('nstato','');d.returnValue='';
-    $('nok').onclick=async e=>{e.preventDefault();$('nok').disabled=true;let k;try{k=await S.cambiaNome($('nick').value.trim())}catch{k='Il server non risponde: riprova.'}$('nok').disabled=false;if(k){dice('nstato',k,'no');return}d.close('ok')};
-    d.onclose=()=>{pil();tornei();r(d.returnValue==='ok')};d.showModal()});
-}
-const pil=()=>$('pilota').textContent=S.nome?'Pilota: '+S.nome:'Scegli il nome pilota';
-$('pilota').onclick=()=>nome(true);
-function scheda(k){for(const x of['percorso','torneo']){const s=x===k;$('p-'+x).hidden=!s;$('t-'+x).setAttribute('aria-selected',s)}document.body.classList.toggle('tornei',k==='torneo');if(k==='percorso')map.resize();else{vediProve();tornei()}}
+$('pilota').textContent='Pilota: '+S.PILOTA;
+function scheda(k){for(const x of['percorso','torneo']){const s=x===k;$('p-'+x).hidden=!s;$('t-'+x).setAttribute('aria-selected',s)}document.body.classList.toggle('tornei',k==='torneo');if(k==='percorso'){map.resize();zona()}else{vediProve();tornei()}}
 $('t-percorso').onclick=()=>scheda('percorso');$('t-torneo').onclick=()=>scheda('torneo');
-$('prova').hidden=!S.PROVA;pil();elenco();vediProve();window.PROVA={map,aggiungi,get gara(){return gara}};
+$('prova').hidden=!S.PROVA;elenco();vediProve();if(S.PROVA)window.PROVA={map,get gara(){return gara},get rami(){return rami},get punti(){return punti}};
 })();

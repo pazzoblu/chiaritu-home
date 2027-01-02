@@ -3,6 +3,7 @@
 const URL_='https://wfnvzqdtrprbaecankko.supabase.co',KEY='sb_publishable_gRGe85sxi-hMhyBToD0zmg_V_vGZLwC';
 const par=new URLSearchParams(location.search),locale=['localhost','127.0.0.1',''].includes(location.hostname);
 const PROVA=locale&&!par.has('vero'),CHIEDI=par.has('accesso');      // la prova esiste solo su questo PC
+const PILOTA='pazzoblu';                                            // percorsi e tornei sono del tuo utente nel gioco (sql/Rally-direzione-pilota.sql)
 const K=PROVA?'rally-prova-':'rally-';
 const leggi=(k,d)=>{try{return JSON.parse(localStorage.getItem(K+k))??d}catch{return d}};
 const scrivi=(k,v)=>localStorage.setItem(K+k,JSON.stringify(v));
@@ -22,9 +23,10 @@ async function gettone(){
 }
 async function rpc(fn,arg){
   if(PROVA)return finto(fn,arg);
+  const mio=fn!=='rally_direzione_ok';                 // tutto il resto passa dal tuo utente nel gioco
   const t=await gettone();
-  const r=await fetch(URL_+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+t,'Content-Type':'application/json'},body:JSON.stringify(arg)});
-  if(!r.ok){const e=new Error('Il server non risponde: riprova.');e.stato=r.status;throw e}
+  const r=await fetch(URL_+'/rest/v1/rpc/'+(mio?'rally_direzione_fa':fn),{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+t,'Content-Type':'application/json'},body:JSON.stringify(mio?{p_cosa:fn,p:arg}:arg)});
+  if(!r.ok){const e=new Error(mio&&r.status===404?'Manca lo script Rally-direzione-pilota.sql sul server.':'Il server non risponde: riprova.');e.stato=r.status;throw e}
   return r.json();
 }
 // --- finto server
@@ -34,13 +36,12 @@ async function finto(fn,a){
   const tr=leggi('f-percorsi',[]),to=leggi('f-tornei',[]);
   switch(fn){
     case'rally_direzione_ok':return leggi('f-chi','')!=='altro@esempio.it';
-    case'rally_set_nickname':return !/^occupato$/i.test(a.new_nick);
     case'rally_share_track':{
       const h=JSON.stringify(a.p_route),v=tr.find(t=>t.h===h);
       if(v)return[{status:'ok',code:v.code,seed:v.seed}];
       if(a.p_route.length<2||a.p_rough.length!==a.p_route.length-1||a.p_length<1000||a.p_length>30000)return[{status:'invalid'}];
       const n={code:cod(),seed:1e7+(Math.random()*33554432|0),name:a.p_name,h,length_m:a.p_length};tr.push(n);scrivi('f-percorsi',tr);return[{status:'ok',code:n.code,seed:n.seed}]}
-    case'rally_get_track':{const t=tr.find(t=>t.code===a.p_code);return t?[{...t,route:JSON.parse(t.h),author:'Prova'}]:[]}
+    case'rally_get_track':{const t=tr.find(t=>t.code===a.p_code);return t?[{...t,route:JSON.parse(t.h),author:PILOTA}]:[]}
     case'rally_delete_track':scrivi('f-percorsi',tr.filter(t=>t.code!==a.p_code));return true;
     case'rally_tour_create':{
       if(!a.p_stages.length||a.p_stages.length>5||a.p_name.length<2)return[{status:'invalid'}];
@@ -51,7 +52,7 @@ async function finto(fn,a){
   }
   throw new Error('funzione '+fn);
 }
-window.Server={PROVA,CHIEDI,rpc,leggi,scrivi,
+window.Server={PROVA,CHIEDI,PILOTA,rpc,leggi,scrivi,
   get dentro(){return PROVA?!!leggi('f-chi',''):!!ses?.r},
   async entra(email,password){
     if(PROVA){await new Promise(r=>setTimeout(r,250));if(password!=='prova')throw new Error('Email o password non corrette.');scrivi('f-chi',email)}
@@ -66,10 +67,5 @@ window.Server={PROVA,CHIEDI,rpc,leggi,scrivi,
   async esci(){
     if(PROVA){localStorage.removeItem(K+'f-chi');return}
     const a=ses?.a;dimentica();if(a)await fetch(URL_+'/auth/v1/logout?scope=local',{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+a}}).catch(()=>{});
-  },
-  get nome(){return leggi('nome','')},
-  async cambiaNome(n){
-    if(n.length<2||n.length>16)return'Servono da 2 a 16 lettere.';
-    if(await rpc('rally_set_nickname',{new_nick:n})!==true)return'Nome già usato o non consentito: provane un altro.';
-    scrivi('nome',n);return''}};
+  }};
 })();

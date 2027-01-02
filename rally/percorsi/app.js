@@ -216,7 +216,7 @@ function apri(m){
   gara={route:m.route,rough:m.rough,length:m.length,sterrato:s/m.length};scheda('percorso');mostra(m.name);
   const b=m.route.reduce((b,p)=>b.extend(p),new maplibregl.LngLatBounds(m.route[0],m.route[0]));map.fitBounds(b,{padding:60,duration:0});
 }
-const MOT={nonick:`Nel gioco non c'è un pilota di nome ${S.PILOTA}.`,invalid:'Il server non accetta questi dati.',blocked:'Questo nome non è consentito: scegline un altro.',toomany:'Hai raggiunto il massimo: 50 percorsi, oppure 5 tornei aperti e 10 al giorno.'};
+const MOT={nonick:`Nel gioco non c'è un pilota di nome ${S.io.pilota}.`,invalid:'Il server non accetta questi dati.',blocked:'Questo nome non è consentito: scegline un altro.',vietato:'Non hai il permesso: chiedilo a chi gestisce la Direzione gara.',toomany:'Hai raggiunto il massimo: 50 percorsi, oppure 5 tornei aperti e 10 al giorno.'};
 async function pubblica(m){
   const r=(await S.rpc('rally_share_track',{p_name:m.name,p_route:m.route,p_rough:m.rough,p_length:m.length,p_circuit:false}))[0];
   if(r?.status!=='ok')throw new Error(MOT[r?.status]||'Pubblicazione non riuscita.');
@@ -305,8 +305,53 @@ async function tornei(){
 }
 // ------------------------------------------------ nome, finestre, schede
 function chiedi(t,p,ok){return new Promise(r=>{$('c-t').textContent=t;$('c-p').textContent=p;$('c-ok').textContent=ok;const d=$('conferma');d.returnValue='';d.onclose=()=>r(d.returnValue==='ok');d.showModal()})}
-$('pilota').textContent='Pilota: '+S.PILOTA;
-function scheda(k){atterra();for(const x of['percorso','torneo']){const s=x===k;$('p-'+x).hidden=!s;$('t-'+x).setAttribute('aria-selected',s)}document.body.classList.toggle('tornei',k==='torneo');if(k==='percorso'){map.resize();zona()}else{vediProve();tornei()}}
+$('pilota').textContent='Pilota: '+S.io.pilota;
+function scheda(k){atterra();for(const x of['percorso','torneo','persone']){const s=x===k;$('p-'+x).hidden=!s;$('t-'+x).setAttribute('aria-selected',s)}document.body.classList.toggle('tornei',k!=='percorso');if(k==='percorso'){map.resize();zona()}else if(k==='torneo'){vediProve();tornei()}else persone()}
 $('t-percorso').onclick=()=>scheda('percorso');$('t-torneo').onclick=()=>scheda('torneo');
+// ------------------------------------------------ persone: chi può creare percorsi e tornei (solo il capo)
+$('t-persone').hidden=!S.io.capo;$('t-persone').onclick=()=>scheda('persone');
+$('t-torneo').hidden=!S.io.tornei;
+if(!S.io.percorsi)for(const k of['subito'])$(k).hidden=true;
+let modifica=null;
+const PERS={nome:'Il nome va da 2 a 60 caratteri.',pilota:'Il nome pilota va da 2 a 16 caratteri.',blocked:'Questo nome pilota non è consentito.',preso:"Questo nome pilota è già di un'altra persona dell'elenco."};
+function pulisciPersona(){modifica=null;$('persona').reset();$('pe-titolo').textContent='Aggiungi una persona';$('pe-ok').textContent='Aggiungi';$('pe-annulla').hidden=true}
+$('pe-annulla').onclick=()=>{pulisciPersona();dice('pe-stato','')};
+$('persona').onsubmit=async e=>{
+  e.preventDefault();const b=$('pe-ok'),a={p_id:modifica?.id??null,p_nome:$('pe-nome').value.trim(),p_pilota:$('pe-pilota').value.trim(),p_percorsi:$('pe-percorsi').checked,p_tornei:$('pe-tornei').checked,p_conferma:false};
+  if(!a.p_percorsi&&!a.p_tornei){dice('pe-stato','Scegli almeno una cosa che può creare.','no');return}
+  b.disabled=true;dice('pe-stato','Salvo…');
+  try{
+    let r=await S.rpc('rally_direzione_persona_salva',a);
+    if(r.stato==='esiste'){
+      if(!await chiedi('Il pilota esiste già',`Nel gioco c'è già un giocatore di nome "${a.p_pilota}". Percorsi e tornei risulteranno suoi. Continua solo se è la stessa persona.`,'È la stessa persona')){dice('pe-stato','Non salvato: scegli un altro nome pilota.','no');b.disabled=false;return}
+      r=await S.rpc('rally_direzione_persona_salva',{...a,p_conferma:true});
+    }
+    if(r.stato!=='ok')throw new Error(PERS[r.stato]||'Non riesco a salvare: riprova.');
+    pulisciPersona();dice('pe-stato',r.chiave?'Persona aggiunta.':'Modifiche salvate.','ok');if(r.chiave)mostraLink(a.p_nome,a.p_pilota,r.chiave);persone();
+  }catch(x){dice('pe-stato',x.message,'no')}
+  b.disabled=false;
+};
+function mostraLink(nome,pilota,k){
+  $('pl-chi').textContent='Link personale di '+nome;
+  const qui=S.PROVA?location.origin+location.pathname:'https://www.chiaritu.it/rally/percorsi/';
+  $('pl-testo').value=`Ciao! Ora puoi creare gare per Chop & Run: Rally. Apri questo link dal computer o dal telefono:\n${qui}#invito=${k}\nÈ solo tuo: non darlo ad altri. Nel gioco firmi come ${pilota}.`;
+  $('pl-copia').textContent='Copia il messaggio';$('pe-link').hidden=false;$('pe-link').scrollIntoView({block:'nearest'});
+}
+$('pl-copia').onclick=async()=>{try{await navigator.clipboard.writeText($('pl-testo').value);$('pl-copia').textContent='Copiato'}catch{$('pl-testo').select()}};
+$('pl-chiudi').onclick=()=>{$('pe-link').hidden=true;$('pl-testo').value=''};
+const quando=t=>t?'ultimo ingresso il '+new Date(t).toLocaleDateString('it-IT',{day:'numeric',month:'long',year:'numeric'}):'non è ancora entrata';
+async function persone(){
+  const u=$('persone');
+  try{
+    const l=await S.rpc('rally_direzione_persone',{});
+    if(!l.length){u.replaceChildren(el('li',{className:'vuoto',textContent:'Per ora solo tu.'}));return}
+    u.replaceChildren(...l.map(p=>{
+      const puo=p.percorsi&&p.tornei?'Percorsi e tornei':p.percorsi?'Solo percorsi':'Solo tornei',az=el('div',{className:'azioni'},
+        el('button',{textContent:'Modifica',onclick(){modifica=p;$('pe-nome').value=p.nome;$('pe-pilota').value=p.pilota;$('pe-percorsi').checked=p.percorsi;$('pe-tornei').checked=p.tornei;$('pe-titolo').textContent='Modifica persona';$('pe-ok').textContent='Salva';$('pe-annulla').hidden=false;dice('pe-stato','');$('pe-nome').focus()}}),
+        el('button',{textContent:'Nuovo link',async onclick(){if(!await chiedi('Creare un nuovo link?',`Il link di prima non funzionerà più e ${p.nome} dovrà entrare con quello nuovo.`,'Crea il link'))return;try{const k=await S.rpc('rally_direzione_persona_link',{p_id:p.id});if(!k)throw new Error('Persona non trovata.');mostraLink(p.nome,p.pilota,k);persone()}catch(x){dice('pe-stato',x.message,'no')}}}),
+        el('button',{textContent:'Togli',async onclick(){if(!await chiedi('Togliere la persona?',`${p.nome} non potrà più entrare. I percorsi e i tornei già creati restano nel gioco.`,'Togli'))return;try{await S.rpc('rally_direzione_persona_togli',{p_id:p.id});if(modifica?.id===p.id)pulisciPersona();$('pl-chiudi').onclick();persone()}catch(x){dice('pe-stato',x.message,'no')}}}));
+      return el('li',{},el('b',{textContent:p.nome}),el('span',{className:'ruolo',textContent:puo}),el('small',{textContent:`Pilota ${p.pilota} · ${quando(p.entrata)} · ${p.n_percorsi} ${p.n_percorsi===1?'percorso':'percorsi'}, ${p.n_tornei} ${p.n_tornei===1?'torneo':'tornei'}`}),az)}));
+  }catch(x){u.replaceChildren(el('li',{className:'vuoto',textContent:x.message}))}
+}
 $('prova').hidden=!S.PROVA;elenco();vediProve();if(S.PROVA)window.PROVA={map,get gara(){return gara},get rami(){return rami},get punti(){return punti}};
 })();
